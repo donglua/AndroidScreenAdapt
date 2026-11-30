@@ -137,11 +137,15 @@ ScreenAdapt.init(this) {
             !isSubWindow && shortPx >= 1500 ->
                 AdaptDirective.ShortSide(600f, useRealDisplay = false)
 
-            // 4. 直板手机（竖/横屏）、阔折叠小外屏、平行视界与分屏小窗：375dp 基准 + 短屏保护（最高放宽至 420dp）
+            // 4. 平行视界、分屏与自由小窗：固定按当前窗口短边 375dp 适配（不触发短屏保护）
+            isSubWindow ->
+                AdaptDirective.ShortSide(375f, useRealDisplay = false)
+
+            // 5. 直板手机（竖/横屏）与阔折叠小外屏：375dp 基准 + 短屏保护（最高放宽至 420dp）
             else -> {
                 val effectiveShortDp = ((shortPx.toFloat() / longPx.toFloat()) * 667f)
                     .coerceIn(375f, 420f)
-                AdaptDirective.ShortSide(effectiveShortDp, useRealDisplay = !isSubWindow)
+                AdaptDirective.ShortSide(effectiveShortDp, useRealDisplay = true)
             }
         }
     }
@@ -150,6 +154,7 @@ ScreenAdapt.init(this) {
 
 > **提示**：
 > - 以上分档阈值（`375f / 420f / 600f / 750f`、`667f`、`1500px`、`2.5f`）仅为参考，请结合自身 UI 设计稿调整；如果希望平板（含平行视界）统一走原生响应式布局，直接对平板分支返回 `AdaptDirective.Native`，或在 `Application#onCreate` 跳过 `ScreenAdapt.init(...)`（`ScreenMetrics` 仍可安全调用）。
+> - 短屏保护仅适用于全屏矮宽屏或近似方形外屏，不建议套用在 `isSubWindow` 上；否则自由小窗或上下分屏高度变矮时，即使窗口宽度未缩窄也会放大设计宽度并拉低 `density`。
 > - **取消/退出适配请务必返回 `AdaptDirective.Native`，不要返回 `AdaptDirective.Skip`**：`Skip` 会保留上一次已写入的密度；在不重建 `Activity` 旋转进入平行视界或横屏时，返回 `Skip` 会把竖屏密度残留到新窗口中造成裁切。
 > - 若希望折叠屏展开/折叠、平行视界切换或横竖屏旋转时 **不重建 `Activity`**，在 `AndroidManifest.xml` 中为对应页面配置 `android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"`，引擎会在配置与布局变更时自动按新窗口重算密度。
 

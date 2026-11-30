@@ -140,12 +140,17 @@ ScreenAdapt.init(this) {
             !isSubWindow && shortPx >= 1500 ->
                 AdaptDirective.ShortSide(600f, useRealDisplay = false)
 
-            // 4. Phones (portrait/landscape), short/square cover screens, MagicWindow, and split/freeform sub-windows:
+            // 4. MagicWindow and split/freeform sub-windows: scale strictly by 375dp window short side
+            //    without applying short-screen protection.
+            isSubWindow ->
+                AdaptDirective.ShortSide(375f, useRealDisplay = false)
+
+            // 5. Fullscreen phones (portrait/landscape) and short/square cover screens:
             //    375dp base with short-screen protection relaxing short side up to 420dp.
             else -> {
                 val effectiveShortDp = ((shortPx.toFloat() / longPx.toFloat()) * 667f)
                     .coerceIn(375f, 420f)
-                AdaptDirective.ShortSide(effectiveShortDp, useRealDisplay = !isSubWindow)
+                AdaptDirective.ShortSide(effectiveShortDp, useRealDisplay = true)
             }
         }
     }
@@ -154,6 +159,7 @@ ScreenAdapt.init(this) {
 
 > **Notes**:
 > - Thresholds above (`375f / 420f / 600f / 750f`, `667f`, `1500px`, `2.5f`) are reference examples—adjust them to match your design specs. If tablets (including MagicWindow) should use native responsive layouts, return `AdaptDirective.Native` for tablets or skip calling `ScreenAdapt.init(...)` in `Application#onCreate` (`ScreenMetrics` remains safe to call).
+> - Short-screen protection is intended only for fullscreen short/square displays, not `isSubWindow`; otherwise a shorter freeform or split-screen window will widen the effective design size and shrink `density` even when window width has not narrowed.
 > - **Always return `AdaptDirective.Native` (never `AdaptDirective.Skip`) to opt out of scaling**: `Skip` leaves the previous `DisplayMetrics` untouched, so rotating without Activity recreation (for instance, entering a centered MagicWindow on a tablet) would retain the portrait density and clip the UI.
 > - To handle fold/unfold, MagicWindow transitions, or rotation **without recreating the `Activity`**, declare `android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"` in `AndroidManifest.xml`; the engine will automatically recalculate density on configuration and layout changes.
 
