@@ -2,9 +2,9 @@
 
 中文 | [English](README.en.md)
 
-AndroidScreenAdapt 是一个面向现代 Android 工程的屏幕适配库（发布模块 `:autosize`，Maven 坐标 `io.github.donglua.adapt:autosize`），用于替代基于旧版 `AndroidAutoSize` 架构的屏幕适配方案。
+AndroidScreenAdapt 是一个面向现代 Android 工程的屏幕适配库（发布模块 `:autosize`，Maven 坐标 `io.github.donglua.adapt:autosize`），沿用字节跳动动态修改 `DisplayMetrics` 的屏幕适配公式，用于替代基于旧版 `AndroidAutoSize` 架构的屏幕适配方案。
 
-项目采用**「以当前 Window 的动态 `DisplayMetrics` 单引擎为基础 + 局部 `Context` / `LocalDensity` 隔离」**的混合架构：提供干净的 Kotlin-first API（同时兼容 Java 调用），内置当前窗口解析、原生模式、折叠屏短边适配、Android 14+ 非线性字体屏蔽与旋转竞态兜底。
+项目采用**「以当前 Window 的统一动态 `DisplayMetrics` 机制为基础 + 局部 `Context` / `LocalDensity` 隔离」**的混合架构：提供干净的 Kotlin-first API（同时兼容 Java 调用），内置当前窗口解析、原生模式、折叠屏短边适配、Android 14+ 非线性字体屏蔽与旋转竞态兜底。
 
 ## 为什么采用混合架构
 
@@ -14,7 +14,7 @@ AndroidScreenAdapt 是一个面向现代 Android 工程的屏幕适配库（发�
 2. **`attachBaseContext` 阶段尚无真实 Window 尺寸**：Activity 此时尚未关联 Window，在分屏、自由窗口、折叠屏拖拽下拿不到真实宽高，且窗口尺寸动态变化时不会重走 `attachBaseContext`。
 3. **规避 `AppCompatActivity` 与 ROM 历史兼容风险**：在 `attachBaseContext` 中全量覆盖 `Configuration` 容易与 `AppCompatDelegate` 的 `uiMode`（深色模式）、语言切换以及部分机型 `WebView` 资源加载冲突。
 
-因此，本库仅吸收局部隔离中安全可控的两项能力，其余仍由单引擎统一协调：
+因此，本库仅吸收局部隔离中安全可控的两项能力，其余仍由 `ScreenAdapt` 统一协调：
 
 - **`ScreenAdapt.wrapContext` / `applyOverrideConfiguration` 仅锁定 `fontScale`**：使用空增量 `Configuration` 覆盖 `fontScale`，**不修改 `densityDpi`**，从系统源头阻断 Android 14+ `fontScaleConverter` 非线性放大。
 - **Compose 页面局部接管 `LocalDensity`**：核心库不依赖 Compose 运行时，提供只读接口 `ScreenAdapt.resolveTargetMetrics`，交由页面使用 `CompositionLocalProvider(LocalDensity provides ...)` 接管密度与字体。

@@ -2,9 +2,9 @@
 
 [中文](README.md) | English
 
-AndroidScreenAdapt is a screen adaptation library for modern Android projects (published module `:autosize`, Maven coordinates `io.github.donglua.adapt:autosize`), designed as a modern replacement for the legacy `AndroidAutoSize` architecture.
+AndroidScreenAdapt is a screen adaptation library for modern Android projects (published module `:autosize`, Maven coordinates `io.github.donglua.adapt:autosize`), preserving the ByteDance dynamic `DisplayMetrics` adaptation formula as a modern replacement for the legacy `AndroidAutoSize` architecture.
 
-The library uses a **hybrid architecture built on a single dynamic `DisplayMetrics` engine per current `Window` + localized `Context` / `LocalDensity` isolation**: it provides a clean Kotlin-first API (with full Java interoperability), current-Window bounds resolution, native mode, short-side adaptation for foldables and landscape screens, Android 14+ non-linear font-scaling mitigation, and rotation race-condition guards.
+The library uses a **hybrid architecture built on a unified dynamic `DisplayMetrics` mechanism per current `Window` + localized `Context` / `LocalDensity` isolation**: it provides a clean Kotlin-first API (with full Java interoperability), current-Window bounds resolution, native mode, short-side adaptation for foldables and landscape screens, Android 14+ non-linear font-scaling mitigation, and rotation race-condition guards.
 
 ## Why Hybrid Architecture
 
@@ -14,7 +14,7 @@ Instead of modifying global `Configuration.densityDpi` inside `attachBaseContext
 2. **`attachBaseContext` has no real Window dimensions yet**: An Activity is not attached to a Window at `attachBaseContext` time, so real dimensions cannot be obtained under split-screen, freeform windows, or foldable resize events, and `attachBaseContext` does not re-run when window bounds change dynamically.
 3. **Avoids `AppCompatActivity` and OEM ROM compatibility risks**: Overriding the full `Configuration` in `attachBaseContext` frequently conflicts with `AppCompatDelegate` `uiMode` (dark mode), locale switching, and `WebView` resource loading on certain devices.
 
-Accordingly, the library adopts only two safe, localized isolation capabilities while keeping the single engine as the coordinator:
+Accordingly, the library adopts only two safe, localized isolation capabilities while keeping `ScreenAdapt` as the unified coordinator:
 
 - **`ScreenAdapt.wrapContext` / `applyOverrideConfiguration` locks only `fontScale`**: Uses an empty-delta `Configuration` overriding `fontScale` **without modifying `densityDpi`**, preventing Android 14+ `fontScaleConverter` non-linear scaling at the system source.
 - **Localized `LocalDensity` override for Compose**: The core library has zero dependency on Compose runtime and provides a read-only `ScreenAdapt.resolveTargetMetrics` API so pages can apply `CompositionLocalProvider(LocalDensity provides ...)` locally.
