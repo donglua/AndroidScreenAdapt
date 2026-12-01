@@ -2,11 +2,11 @@
 
 [中文](README.md) | English
 
-AndroidScreenAdapt is a screen adaptation library for modern Android projects (published module `:autosize`, Maven coordinates `io.github.donglua.adapt:autosize`), preserving the ByteDance dynamic `DisplayMetrics` adaptation formula as a modern replacement for the legacy `AndroidAutoSize` architecture.
+AndroidScreenAdapt is a screen adaptation library for modern Android projects (published module `:autosize`, Maven coordinates `io.github.donglua.adapt:autosize`), preserving the [ByteDance dynamic `DisplayMetrics` adaptation formula](https://mp.weixin.qq.com/s/d9QCoBP6kV9VSWvVldVVwA) as a modern replacement for the legacy `AndroidAutoSize` architecture.
 
-The library uses a **hybrid architecture built on a unified dynamic `DisplayMetrics` mechanism per current `Window` + localized `Context` / `LocalDensity` isolation**: it provides a clean Kotlin-first API (with full Java interoperability), current-Window bounds resolution, native mode, short-side adaptation for foldables and landscape screens, Android 14+ non-linear font-scaling mitigation, and rotation race-condition guards.
+The library **combines current-Window dynamic `DisplayMetrics` adaptation with localized `Context` (`fontScale` only) and Compose `LocalDensity` isolation**: it provides a clean Kotlin-first API (with full Java interoperability), current-Window bounds resolution, native mode, short-side adaptation for foldables and landscape screens, Android 14+ non-linear font-scaling mitigation, and rotation race-condition guards.
 
-## Why Hybrid Architecture
+## Why Not Override `densityDpi` in `attachBaseContext`
 
 Instead of modifying global `Configuration.densityDpi` inside `attachBaseContext` as a blanket replacement for `DisplayMetrics`, AndroidScreenAdapt avoids three pitfalls:
 

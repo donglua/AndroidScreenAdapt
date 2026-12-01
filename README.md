@@ -2,11 +2,11 @@
 
 中文 | [English](README.en.md)
 
-AndroidScreenAdapt 是一个面向现代 Android 工程的屏幕适配库（发布模块 `:autosize`，Maven 坐标 `io.github.donglua.adapt:autosize`），沿用字节跳动动态修改 `DisplayMetrics` 的屏幕适配公式，用于替代基于旧版 `AndroidAutoSize` 架构的屏幕适配方案。
+AndroidScreenAdapt 是一个面向现代 Android 工程的屏幕适配库（发布模块 `:autosize`，Maven 坐标 `io.github.donglua.adapt:autosize`），沿用字节跳动[《一种极低成本的Android屏幕适配方式》](https://mp.weixin.qq.com/s/d9QCoBP6kV9VSWvVldVVwA)中动态修改 `DisplayMetrics` 的屏幕适配公式，用于替代基于旧版 `AndroidAutoSize` 架构的屏幕适配方案。
 
-项目采用**「以当前 Window 的统一动态 `DisplayMetrics` 机制为基础 + 局部 `Context` / `LocalDensity` 隔离」**的混合架构：提供干净的 Kotlin-first API（同时兼容 Java 调用），内置当前窗口解析、原生模式、折叠屏短边适配、Android 14+ 非线性字体屏蔽与旋转竞态兜底。
+项目以**当前 Window 的统一动态 `DisplayMetrics` 适配为主，配合局部 `Context`（仅锁 `fontScale`）和 Compose `LocalDensity` 隔离**：提供干净的 Kotlin-first API（同时兼容 Java 调用），内置当前窗口解析、原生模式、折叠屏短边适配、Android 14+ 非线性字体屏蔽与旋转竞态兜底。
 
-## 为什么采用混合架构
+## 为什么不直接用 `attachBaseContext` 改全局 `densityDpi`
 
 不直接用 `attachBaseContext` 修改全局 `Configuration.densityDpi` 替代 `DisplayMetrics`，原因有三点：
 
