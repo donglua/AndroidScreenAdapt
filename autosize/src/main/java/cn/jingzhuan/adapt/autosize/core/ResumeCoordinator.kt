@@ -48,4 +48,10 @@ internal object ResumeCoordinator {
         if (!canSyncApplication) return false
         return !activityMatchesTarget || !applicationMatchesTarget
     }
+
+    fun shouldSchedulePostResumeDeferredFallback(
+        isResumed: Boolean,
+        isDeferred: Boolean,
+        fallbackAlreadyScheduled: Boolean
+    ): Boolean = isResumed && isDeferred && !fallbackAlreadyScheduled
 }

@@ -187,4 +187,36 @@ class ResumeCoordinatorTest {
             )
         )
     }
+
+    @Test
+    fun `shouldSchedulePostResumeDeferredFallback only schedules once while resumed and deferred`() {
+        assertTrue(
+            ResumeCoordinator.shouldSchedulePostResumeDeferredFallback(
+                isResumed = true,
+                isDeferred = true,
+                fallbackAlreadyScheduled = false
+            )
+        )
+        assertFalse(
+            ResumeCoordinator.shouldSchedulePostResumeDeferredFallback(
+                isResumed = true,
+                isDeferred = true,
+                fallbackAlreadyScheduled = true
+            )
+        )
+        assertFalse(
+            ResumeCoordinator.shouldSchedulePostResumeDeferredFallback(
+                isResumed = false,
+                isDeferred = true,
+                fallbackAlreadyScheduled = false
+            )
+        )
+        assertFalse(
+            ResumeCoordinator.shouldSchedulePostResumeDeferredFallback(
+                isResumed = true,
+                isDeferred = false,
+                fallbackAlreadyScheduled = false
+            )
+        )
+    }
 }

@@ -42,6 +42,7 @@ internal class ActivitySession(
     var isDeferred: Boolean = false
     var resumedOnce: Boolean = false
     var resumeFallbackPending: Boolean = false
+    var deferredFallbackScheduled: Boolean = false
     var fragmentCallbacksRegistered: Boolean = false
     var activeFragmentOverrideRef: WeakReference<Any>? = null
 
@@ -144,6 +145,9 @@ internal class ActivitySession(
         attachedViewTreeObserver = null
         activeFragmentOverrideRef = null
         hasConfigSnapshot = false
+        isDeferred = false
+        resumeFallbackPending = false
+        deferredFallbackScheduled = false
         listeners.clear()
         lastAppliedInput = null
         lastAppliedResult = null

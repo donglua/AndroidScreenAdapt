@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.Looper
 import cn.jingzhuan.adapt.autosize.AdaptBasis
 import cn.jingzhuan.adapt.autosize.AdaptConfig
@@ -224,6 +225,7 @@ internal object ScreenAdaptEngine {
                 refreshWindow(activity, session)
             }
             reapplySession(activity, session, forceOnConflict = false)
+            schedulePostResumeDeferredFallbackIfNeeded(activity, session)
         }
     }
 
@@ -751,6 +753,7 @@ internal object ScreenAdaptEngine {
             if (current.isFinishing || current.isDestroyed || session.isAdapting) return@attachComponentCallbacks
             refreshWindow(current, session)
             reapplySession(current, session, forceOnConflict = false)
+            schedulePostResumeDeferredFallbackIfNeeded(current, session)
         }
     }
 
@@ -767,7 +770,7 @@ internal object ScreenAdaptEngine {
             if (session.isDeferred) {
                 if (!AdaptCalculator.isOrientationConflicting(newBounds)) {
                     reapplySession(current, session, forceOnConflict = false)
-                } else if (session.resumeFallbackPending) {
+                } else if (session.resumeFallbackPending || isActivityResumed(current)) {
                     session.resumeFallbackPending = false
                     reapplySession(current, session, forceOnConflict = true)
                 }
@@ -779,6 +782,7 @@ internal object ScreenAdaptEngine {
 
             if (prevBounds != newBounds) {
                 reapplySession(current, session, forceOnConflict = false)
+                schedulePostResumeDeferredFallbackIfNeeded(current, session)
                 if (current.resources.displayMetrics.density.toRawBits() != beforeDensityBits) {
                     current.window?.decorView?.requestLayout()
                 }
@@ -788,8 +792,44 @@ internal object ScreenAdaptEngine {
                     !MetricsApplier.matchesTarget(current.resources, lastResult)
                 ) {
                     reapplySession(current, session, forceOnConflict = false)
+                    schedulePostResumeDeferredFallbackIfNeeded(current, session)
                 }
             }
+        }
+    }
+
+    private fun isActivityResumed(activity: Activity): Boolean =
+        synchronized(sessionLock) { resumedActivities.contains(activity) }
+
+    private fun schedulePostResumeDeferredFallbackIfNeeded(activity: Activity, session: ActivitySession) {
+        if (!ResumeCoordinator.shouldSchedulePostResumeDeferredFallback(
+                isResumed = isActivityResumed(activity),
+                isDeferred = session.isDeferred,
+                fallbackAlreadyScheduled = session.deferredFallbackScheduled
+            )
+        ) {
+            return
+        }
+        session.resumeFallbackPending = true
+        session.deferredFallbackScheduled = true
+        val runnable = Runnable {
+            session.deferredFallbackScheduled = false
+            if (activity.isFinishing || activity.isDestroyed) return@Runnable
+            if (findSession(activity) !== session || !isActivityResumed(activity)) return@Runnable
+            if (!session.isDeferred || !session.resumeFallbackPending) return@Runnable
+            session.resumeFallbackPending = false
+            val beforeDensityBits = activity.resources.displayMetrics.density.toRawBits()
+            refreshWindow(activity, session)
+            reapplySession(activity, session, forceOnConflict = true)
+            if (activity.resources.displayMetrics.density.toRawBits() != beforeDensityBits) {
+                activity.window?.decorView?.requestLayout()
+            }
+        }
+        val decorView = activity.window?.decorView
+        if (decorView != null) {
+            decorView.post(runnable)
+        } else {
+            Handler(Looper.getMainLooper()).post(runnable)
         }
     }
 

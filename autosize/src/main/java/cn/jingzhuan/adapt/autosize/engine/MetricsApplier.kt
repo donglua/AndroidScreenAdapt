@@ -20,6 +20,12 @@ internal object MetricsApplier {
     private var isMiuiResources = false
     @Volatile
     private var tmpMetricsField: Field? = null
+    @Volatile
+    private var implMetricsChecked = false
+    @Volatile
+    private var resourcesImplField: Field? = null
+    @Volatile
+    private var implMetricsField: Field? = null
 
     fun inspectMiui(resources: Resources) {
         if (miuiChecked) return
@@ -122,6 +128,14 @@ internal object MetricsApplier {
         if (miuiMetrics != null && miuiMetrics !== resources.displayMetrics) {
             writeDisplayMetrics(miuiMetrics, snapshot, applyDp, applySp)
         }
+        // On some OEMs (e.g. Huawei/Honor MagicWindow), Resources.getDisplayMetrics() returns
+        // a temporary copy rather than ResourcesImpl.mMetrics, so writing to displayMetrics does not persist.
+        if (!matchesDisplayMetrics(resources.displayMetrics, snapshot, applyDp, applySp)) {
+            val implMetrics = getResourcesImplMetrics(resources)
+            if (implMetrics != null) {
+                writeDisplayMetrics(implMetrics, snapshot, applyDp, applySp)
+            }
+        }
     }
 
     private fun writeDisplayMetrics(
@@ -173,9 +187,48 @@ internal object MetricsApplier {
         }
     }
 
+    private fun getResourcesImplMetrics(resources: Resources): DisplayMetrics? {
+        if (!implMetricsChecked) {
+            implMetricsChecked = true
+            try {
+                val implField = Resources::class.java.getDeclaredField("mResourcesImpl").apply {
+                    isAccessible = true
+                }
+                val impl = implField.get(resources)
+                if (impl != null) {
+                    val metricsField = generateSequence<Class<*>>(impl.javaClass) { it.superclass }
+                        .firstNotNullOfOrNull { cls ->
+                            try {
+                                cls.getDeclaredField("mMetrics")
+                            } catch (_: NoSuchFieldException) {
+                                null
+                            }
+                        }
+                        ?.apply { isAccessible = true }
+                    resourcesImplField = implField
+                    implMetricsField = metricsField
+                }
+            } catch (e: Exception) {
+                AdaptLog.w("Failed to reflect ResourcesImpl.mMetrics: ${e.message}")
+            }
+        }
+        val implField = resourcesImplField ?: return null
+        val metricsField = implMetricsField ?: return null
+        return try {
+            val impl = implField.get(resources) ?: return null
+            metricsField.get(impl) as? DisplayMetrics
+        } catch (e: Exception) {
+            AdaptLog.w("Failed to access ResourcesImpl.mMetrics: ${e.message}")
+            null
+        }
+    }
+
     internal fun resetForTesting() {
         miuiChecked = false
         isMiuiResources = false
         tmpMetricsField = null
+        implMetricsChecked = false
+        resourcesImplField = null
+        implMetricsField = null
     }
 }

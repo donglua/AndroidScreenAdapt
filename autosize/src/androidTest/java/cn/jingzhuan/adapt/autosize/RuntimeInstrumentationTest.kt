@@ -742,6 +742,70 @@ class RuntimeInstrumentationTest {
         }
     }
 
+    @Test
+    fun TR20_postResumeOrientationConflictRecoversWithoutStayingStuckInDeferred() {
+        val portraitSubBounds = WindowBounds(
+            widthPx = 1080,
+            heightPx = 1800,
+            realWidthPx = 2400,
+            realHeightPx = 1800,
+            orientation = CoreOrientation.PORTRAIT,
+            inMultiWindow = true
+        )
+        val landscapeCompatBounds = WindowBounds(
+            widthPx = 2400,
+            heightPx = 1800,
+            realWidthPx = 2400,
+            realHeightPx = 1800,
+            orientation = CoreOrientation.PORTRAIT,
+            inMultiWindow = false
+        )
+        var currentBounds = portraitSubBounds
+        WindowBoundsResolver.resolveCurrentWindowOverrideForTesting = { _ ->
+            currentBounds to WindowInfo(
+                widthPx = currentBounds.widthPx,
+                heightPx = currentBounds.heightPx,
+                realWidthPx = currentBounds.realWidthPx,
+                realHeightPx = currentBounds.realHeightPx,
+                statusBarInsetPx = 0,
+                navigationBarInsetPx = 0,
+                configurationOrientation = Configuration.ORIENTATION_PORTRAIT,
+                requestedOrientation = 1,
+                inMultiWindow = currentBounds.inMultiWindow,
+                stable = !currentBounds.inMultiWindow
+            )
+        }
+
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            ScreenAdapt.init(app) {
+                designSize(375f, 667f)
+                strategy { _, activity ->
+                    val info = ScreenAdapt.getWindowInfo(activity)
+                    if (info != null && !info.inMultiWindow && info.widthPx >= 2000) {
+                        AdaptDirective.ShortSide(750f, useRealDisplay = true)
+                    } else {
+                        AdaptDirective.ShortSide(375f, useRealDisplay = false)
+                    }
+                }
+            }
+        }
+
+        ActivityScenario.launch(TestPortraitConfigActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                assertEquals(1080f / 375f, activity.resources.displayMetrics.density, 1e-4f)
+
+                // Transition after onResume into an orientation-conflicting 4:3 tablet compat window
+                currentBounds = landscapeCompatBounds
+                activity.window.decorView.viewTreeObserver.dispatchOnGlobalLayout()
+            }
+
+            // Main looper drains posted post-resume deferred fallback; density must settle at 750dp (1800 / 750)
+            scenario.onActivity { activity ->
+                assertEquals(1800f / 750f, activity.resources.displayMetrics.density, 1e-4f)
+            }
+        }
+    }
+
     private var currentActivityDensitySnapshotProvider: (() -> Float)? = null
     private val currentActivityDensitySnapshot: Float?
         get() = currentActivityDensitySnapshotProvider?.invoke()
