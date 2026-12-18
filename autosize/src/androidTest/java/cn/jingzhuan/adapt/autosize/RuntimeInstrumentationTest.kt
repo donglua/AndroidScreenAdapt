@@ -1011,13 +1011,11 @@ class RuntimeInstrumentationTest {
 
                 // First reapply records unpersistedAppliedInput; subsequent layout/ensureApplied must suppress drift_restored loop
                 ScreenAdapt.reapply(activity)
-                val firstAppliedCount = events.count { it.type == AdaptEvent.Type.APPLIED }
                 events.clear()
 
                 activity.window.decorView.viewTreeObserver.dispatchOnGlobalLayout()
                 ScreenAdapt.ensureApplied(activity)
                 assertEquals(0, events.count { it.type == AdaptEvent.Type.APPLIED && it.reason == "drift_restored" })
-                assertTrue(firstAppliedCount >= 0)
             }
         }
     }
@@ -1035,6 +1033,82 @@ class RuntimeInstrumentationTest {
                 assertFalse(activity.peekDecorBeforeEnsure)
                 assertFalse(activity.peekDecorAfterEnsure)
                 assertNotNull(activity.window.peekDecorView())
+            }
+        }
+    }
+
+    @Test
+    fun TR25_consecutiveConflictingGlobalLayoutsWaitForPostedFallbackBeforeForcing() {
+        val portraitSubBounds = WindowBounds(
+            widthPx = 1080,
+            heightPx = 1800,
+            realWidthPx = 2400,
+            realHeightPx = 1800,
+            orientation = CoreOrientation.PORTRAIT,
+            inMultiWindow = true
+        )
+        val landscapeCompatBounds = WindowBounds(
+            widthPx = 2400,
+            heightPx = 1800,
+            realWidthPx = 2400,
+            realHeightPx = 1800,
+            orientation = CoreOrientation.PORTRAIT,
+            inMultiWindow = false
+        )
+        var currentBounds = portraitSubBounds
+        WindowBoundsResolver.resolveCurrentWindowOverrideForTesting = { _ ->
+            currentBounds to WindowInfo(
+                widthPx = currentBounds.widthPx,
+                heightPx = currentBounds.heightPx,
+                realWidthPx = currentBounds.realWidthPx,
+                realHeightPx = currentBounds.realHeightPx,
+                statusBarInsetPx = 0,
+                navigationBarInsetPx = 0,
+                configurationOrientation = Configuration.ORIENTATION_PORTRAIT,
+                requestedOrientation = 1,
+                inMultiWindow = currentBounds.inMultiWindow,
+                stable = !currentBounds.inMultiWindow
+            )
+        }
+
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            ScreenAdapt.init(app) {
+                designSize(375f, 667f)
+                strategy { _, activity ->
+                    val info = ScreenAdapt.getWindowInfo(activity)
+                    if (info != null && !info.inMultiWindow && info.widthPx >= 2000) {
+                        AdaptDirective.ShortSide(750f, useRealDisplay = true)
+                    } else {
+                        AdaptDirective.ShortSide(375f, useRealDisplay = false)
+                    }
+                }
+            }
+        }
+
+        val events = mutableListOf<AdaptEvent>()
+        ActivityScenario.launch(TestPortraitConfigActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                ScreenAdapt.addListener(activity) { _, event -> events += event }
+                assertEquals(1080f / 375f, activity.resources.displayMetrics.density, 1e-4f)
+                events.clear()
+
+                // 1st conflicting onGlobalLayout -> defers and schedules posted fallback
+                currentBounds = landscapeCompatBounds
+                activity.window.decorView.viewTreeObserver.dispatchOnGlobalLayout()
+                assertTrue(events.any { it.type == AdaptEvent.Type.DEFERRED })
+                assertFalse(events.any { it.type == AdaptEvent.Type.APPLIED && it.reason == "deferred_fallback" })
+
+                // 2nd consecutive conflicting onGlobalLayout before runnable drains -> must NOT force early
+                events.clear()
+                activity.window.decorView.viewTreeObserver.dispatchOnGlobalLayout()
+                assertFalse(events.any { it.type == AdaptEvent.Type.APPLIED })
+                assertEquals(1080f / 375f, activity.resources.displayMetrics.density, 1e-4f)
+            }
+
+            // Main looper drains posted fallback runnable -> recovers at 750dp (1800 / 750)
+            scenario.onActivity { activity ->
+                assertTrue(events.any { it.type == AdaptEvent.Type.APPLIED && it.reason == "deferred_fallback" })
+                assertEquals(1800f / 750f, activity.resources.displayMetrics.density, 1e-4f)
             }
         }
     }

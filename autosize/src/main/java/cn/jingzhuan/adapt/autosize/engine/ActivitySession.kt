@@ -136,6 +136,7 @@ internal class ActivitySession(
         val anchorView = pendingDeferredFallbackAnchorView?.get()
         pendingDeferredFallbackAnchorView = null
         deferredFallbackScheduled = false
+        resumeFallbackPending = false
         if (runnable != null) {
             anchorView?.removeCallbacks(runnable)
             mainHandler.removeCallbacks(runnable)

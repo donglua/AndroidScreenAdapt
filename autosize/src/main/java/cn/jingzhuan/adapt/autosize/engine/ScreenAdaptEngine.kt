@@ -581,6 +581,7 @@ internal object ScreenAdaptEngine {
             session.isSkipped = false
             session.isDeferred = false
             session.resumeFallbackPending = false
+            session.unpersistedAppliedInput = null
             session.cancelDeferredFallback(mainHandler)
             if (isExplicit) {
                 session.lastExplicitDirective = AdaptDirective.Native
@@ -839,7 +840,6 @@ internal object ScreenAdaptEngine {
         ) {
             return
         }
-        session.resumeFallbackPending = true
         session.deferredFallbackScheduled = true
         val activityRef = WeakReference(activity)
         val sessionRef = WeakReference(session)
@@ -847,9 +847,15 @@ internal object ScreenAdaptEngine {
             val currentActivity = activityRef.get() ?: return@Runnable
             val currentSession = sessionRef.get() ?: return@Runnable
             currentSession.cancelDeferredFallback(mainHandler)
-            if (currentActivity.isFinishing || currentActivity.isDestroyed) return@Runnable
-            if (findSession(currentActivity) !== currentSession || !isActivityResumed(currentActivity)) return@Runnable
-            if (!currentSession.isDeferred || !currentSession.resumeFallbackPending) return@Runnable
+            if (currentActivity.isFinishing || currentActivity.isDestroyed) {
+                currentSession.resumeFallbackPending = false
+                return@Runnable
+            }
+            if (findSession(currentActivity) !== currentSession || !isActivityResumed(currentActivity)) {
+                currentSession.resumeFallbackPending = false
+                return@Runnable
+            }
+            if (!currentSession.isDeferred) return@Runnable
             currentSession.resumeFallbackPending = false
             val beforeDensityBits = currentActivity.resources.displayMetrics.density.toRawBits()
             refreshWindow(currentActivity, currentSession)
