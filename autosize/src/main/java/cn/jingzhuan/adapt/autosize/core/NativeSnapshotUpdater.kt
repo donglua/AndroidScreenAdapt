@@ -24,15 +24,16 @@ internal object NativeSnapshotUpdater {
         }
         val baseDensity = if (configDensityDpi > 0 && configDensityDpi != appBaseline.densityDpi) {
             configDensityDpi / DENSITY_DEFAULT
-        } else if (appBaseline.density > 0f) {
+        } else if (appBaseline.density.isFinite() && appBaseline.density > 0f) {
             appBaseline.density
         } else {
             baseDensityDpi / DENSITY_DEFAULT
         }
 
         val fontScale = when {
-            configFontScale > 0f -> configFontScale
-            appBaseline.density > 0f && appBaseline.scaledDensity > 0f ->
+            configFontScale.isFinite() && configFontScale > 0f -> configFontScale
+            appBaseline.density.isFinite() && appBaseline.density > 0f &&
+                appBaseline.scaledDensity.isFinite() && appBaseline.scaledDensity > 0f ->
                 appBaseline.scaledDensity / appBaseline.density
             else -> 1.0f
         }

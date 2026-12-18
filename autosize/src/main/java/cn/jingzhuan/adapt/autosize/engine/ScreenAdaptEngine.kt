@@ -256,11 +256,19 @@ internal object ScreenAdaptEngine {
         }
 
         val effectiveDirective = directive ?: defaultGlobalDirective()
+        val nativeFontScale = if (
+            nativeSnapshot.density.isFinite() && nativeSnapshot.density > 0f &&
+            nativeSnapshot.scaledDensity.isFinite() && nativeSnapshot.scaledDensity > 0f
+        ) {
+            nativeSnapshot.scaledDensity / nativeSnapshot.density
+        } else {
+            1.0f
+        }
         val spec = specFromDirective(effectiveDirective) ?: return TargetMetrics(
             density = nativeSnapshot.density,
             densityDpi = nativeSnapshot.densityDpi,
             scaledDensity = nativeSnapshot.scaledDensity,
-            fontScale = nativeSnapshot.scaledDensity / nativeSnapshot.density,
+            fontScale = nativeFontScale,
             screenWidthDp = nativeSnapshot.screenWidthDp,
             screenHeightDp = nativeSnapshot.screenHeightDp
         )

@@ -110,4 +110,49 @@ class NativeSnapshotUpdaterTest {
         assertEquals(914, rotatedAfterAdapt.screenWidthDp)
         assertEquals(411, rotatedAfterAdapt.screenHeightDp)
     }
+
+    @Test
+    fun `falls back to baseline fontScale when configFontScale is non-finite`() {
+        val baseline = MetricsSnapshot(
+            density = 3.0f,
+            densityDpi = 480,
+            scaledDensity = 3.6f,
+            screenWidthDp = 360,
+            screenHeightDp = 780
+        )
+        val fromInf = NativeSnapshotUpdater.updateFromConfiguration(
+            previous = baseline,
+            appBaseline = baseline,
+            configDensityDpi = 480,
+            configFontScale = Float.POSITIVE_INFINITY,
+            configScreenWidthDp = 360,
+            configScreenHeightDp = 780
+        )
+        assertEquals(3.6f, fromInf.scaledDensity, 1e-6f)
+
+        val fromNaN = NativeSnapshotUpdater.updateFromConfiguration(
+            previous = baseline,
+            appBaseline = baseline,
+            configDensityDpi = 480,
+            configFontScale = Float.NaN,
+            configScreenWidthDp = 360,
+            configScreenHeightDp = 780
+        )
+        assertEquals(3.6f, fromNaN.scaledDensity, 1e-6f)
+
+        val nonFiniteBaseline = baseline.copy(
+            density = Float.POSITIVE_INFINITY,
+            scaledDensity = Float.POSITIVE_INFINITY
+        )
+        val fromNonFiniteBaseline = NativeSnapshotUpdater.updateFromConfiguration(
+            previous = nonFiniteBaseline,
+            appBaseline = nonFiniteBaseline,
+            configDensityDpi = 480,
+            configFontScale = Float.POSITIVE_INFINITY,
+            configScreenWidthDp = 360,
+            configScreenHeightDp = 780
+        )
+        assertEquals(3.0f, fromNonFiniteBaseline.density, 1e-6f)
+        assertEquals(3.0f, fromNonFiniteBaseline.scaledDensity, 1e-6f)
+    }
 }
