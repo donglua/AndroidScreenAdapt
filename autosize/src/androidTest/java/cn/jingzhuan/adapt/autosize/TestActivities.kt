@@ -63,3 +63,15 @@ class TestPlainFragment : Fragment()
 class TestNoAdaptDialogFragment : DialogFragment(), NoAdapt
 
 class TestNoAdaptFragmentHostActivity : FragmentActivity(), NoAdapt
+
+class TestPreDecorEnsureAppliedActivity : Activity() {
+    var peekDecorBeforeEnsure: Boolean = true
+    var peekDecorAfterEnsure: Boolean = true
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        peekDecorBeforeEnsure = window?.peekDecorView() != null
+        ScreenAdapt.ensureApplied(this)
+        peekDecorAfterEnsure = window?.peekDecorView() != null
+        super.onCreate(savedInstanceState)
+    }
+}

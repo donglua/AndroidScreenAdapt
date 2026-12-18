@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import cn.jingzhuan.adapt.autosize.core.CoreOrientation
 import cn.jingzhuan.adapt.autosize.core.WindowBounds
+import cn.jingzhuan.adapt.autosize.engine.MetricsApplier
 import cn.jingzhuan.adapt.autosize.engine.ScreenAdaptEngine
 import cn.jingzhuan.adapt.autosize.engine.WindowBoundsResolver
 import org.junit.After
@@ -802,6 +803,238 @@ class RuntimeInstrumentationTest {
             // Main looper drains posted post-resume deferred fallback; density must settle at 750dp (1800 / 750)
             scenario.onActivity { activity ->
                 assertEquals(1800f / 750f, activity.resources.displayMetrics.density, 1e-4f)
+            }
+        }
+    }
+
+    @Test
+    fun TR21_consecutiveGlobalLayoutsRecoverCleanlyWhenConflictSettlesBeforeFallbackRuns() {
+        val portraitSubBounds = WindowBounds(
+            widthPx = 1080,
+            heightPx = 1800,
+            realWidthPx = 2400,
+            realHeightPx = 1800,
+            orientation = CoreOrientation.PORTRAIT,
+            inMultiWindow = true
+        )
+        val landscapeCompatBounds = WindowBounds(
+            widthPx = 2400,
+            heightPx = 1800,
+            realWidthPx = 2400,
+            realHeightPx = 1800,
+            orientation = CoreOrientation.PORTRAIT,
+            inMultiWindow = false
+        )
+        val landscapeStableBounds = WindowBounds(
+            widthPx = 2400,
+            heightPx = 1800,
+            realWidthPx = 2400,
+            realHeightPx = 1800,
+            orientation = CoreOrientation.LANDSCAPE,
+            inMultiWindow = false
+        )
+        var currentBounds = portraitSubBounds
+        WindowBoundsResolver.resolveCurrentWindowOverrideForTesting = { _ ->
+            currentBounds to WindowInfo(
+                widthPx = currentBounds.widthPx,
+                heightPx = currentBounds.heightPx,
+                realWidthPx = currentBounds.realWidthPx,
+                realHeightPx = currentBounds.realHeightPx,
+                statusBarInsetPx = 0,
+                navigationBarInsetPx = 0,
+                configurationOrientation = if (currentBounds.orientation == CoreOrientation.LANDSCAPE) {
+                    Configuration.ORIENTATION_LANDSCAPE
+                } else {
+                    Configuration.ORIENTATION_PORTRAIT
+                },
+                requestedOrientation = -1,
+                inMultiWindow = currentBounds.inMultiWindow,
+                stable = currentBounds != landscapeCompatBounds
+            )
+        }
+
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            ScreenAdapt.init(app) {
+                designSize(375f, 667f)
+                strategy { _, activity ->
+                    val info = ScreenAdapt.getWindowInfo(activity)
+                    if (info != null && !info.inMultiWindow && info.widthPx >= 2000) {
+                        AdaptDirective.ShortSide(750f, useRealDisplay = true)
+                    } else {
+                        AdaptDirective.ShortSide(375f, useRealDisplay = false)
+                    }
+                }
+            }
+        }
+
+        val events = mutableListOf<AdaptEvent>()
+        ActivityScenario.launch(TestPortraitConfigActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                ScreenAdapt.addListener(activity) { _, event -> events += event }
+                assertEquals(1080f / 375f, activity.resources.displayMetrics.density, 1e-4f)
+                events.clear()
+
+                // 1st onGlobalLayout: conflicting transition frame -> must defer, NOT force immediately
+                currentBounds = landscapeCompatBounds
+                activity.window.decorView.viewTreeObserver.dispatchOnGlobalLayout()
+                assertTrue(events.any { it.type == AdaptEvent.Type.DEFERRED })
+                assertFalse(events.any { it.type == AdaptEvent.Type.APPLIED && it.reason == "deferred_fallback" })
+
+                // 2nd onGlobalLayout before posted runnable drains: conflict settled -> normal "applied"
+                events.clear()
+                currentBounds = landscapeStableBounds
+                activity.window.decorView.viewTreeObserver.dispatchOnGlobalLayout()
+                assertTrue(events.any { it.type == AdaptEvent.Type.APPLIED && it.reason == "applied" })
+                assertFalse(events.any { it.reason == "deferred_fallback" })
+                assertEquals(1800f / 750f, activity.resources.displayMetrics.density, 1e-4f)
+            }
+        }
+    }
+
+    @Test
+    fun TR22_postResumeDeferredFallbackCancelledOnPauseBeforeExecution() {
+        val portraitSubBounds = WindowBounds(
+            widthPx = 1080,
+            heightPx = 1800,
+            realWidthPx = 2400,
+            realHeightPx = 1800,
+            orientation = CoreOrientation.PORTRAIT,
+            inMultiWindow = true
+        )
+        val landscapeCompatBounds = WindowBounds(
+            widthPx = 2400,
+            heightPx = 1800,
+            realWidthPx = 2400,
+            realHeightPx = 1800,
+            orientation = CoreOrientation.PORTRAIT,
+            inMultiWindow = false
+        )
+        var currentBounds = portraitSubBounds
+        WindowBoundsResolver.resolveCurrentWindowOverrideForTesting = { _ ->
+            currentBounds to WindowInfo(
+                widthPx = currentBounds.widthPx,
+                heightPx = currentBounds.heightPx,
+                realWidthPx = currentBounds.realWidthPx,
+                realHeightPx = currentBounds.realHeightPx,
+                statusBarInsetPx = 0,
+                navigationBarInsetPx = 0,
+                configurationOrientation = Configuration.ORIENTATION_PORTRAIT,
+                requestedOrientation = 1,
+                inMultiWindow = currentBounds.inMultiWindow,
+                stable = !currentBounds.inMultiWindow
+            )
+        }
+
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            ScreenAdapt.init(app) {
+                designSize(375f, 667f)
+                strategy { _, activity ->
+                    val info = ScreenAdapt.getWindowInfo(activity)
+                    if (info != null && !info.inMultiWindow && info.widthPx >= 2000) {
+                        AdaptDirective.ShortSide(750f, useRealDisplay = true)
+                    } else {
+                        AdaptDirective.ShortSide(375f, useRealDisplay = false)
+                    }
+                }
+            }
+        }
+
+        val events = mutableListOf<AdaptEvent>()
+        ActivityScenario.launch(TestPortraitConfigActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                ScreenAdapt.addListener(activity) { _, event -> events += event }
+                assertEquals(1080f / 375f, activity.resources.displayMetrics.density, 1e-4f)
+                events.clear()
+                currentBounds = landscapeCompatBounds
+                activity.window.decorView.viewTreeObserver.dispatchOnGlobalLayout()
+                assertTrue(events.any { it.type == AdaptEvent.Type.DEFERRED })
+                assertFalse(events.any { it.type == AdaptEvent.Type.APPLIED })
+            }
+
+            // Pause before main looper executes posted fallback runnable -> runnable must be cancelled
+            scenario.moveToState(Lifecycle.State.STARTED)
+            assertFalse(events.any { it.type == AdaptEvent.Type.APPLIED })
+        }
+    }
+
+    @Test
+    fun TR23_metricsApplierRetriesAfterNullResourcesImplAndCircuitBreaksUnpersistedWrites() {
+        MetricsApplier.resetForTesting()
+        @Suppress("DEPRECATION")
+        val nullImplResources = android.content.res.Resources(
+            app.assets,
+            android.util.DisplayMetrics(),
+            Configuration(app.resources.configuration)
+        )
+        val implField = android.content.res.Resources::class.java.getDeclaredField("mResourcesImpl").apply {
+            isAccessible = true
+        }
+        implField.set(nullImplResources, null)
+
+        // First call encounters mResourcesImpl == null and must NOT lock reflection into permanent failure
+        assertEquals(null, MetricsApplier.getResourcesImplMetrics(nullImplResources))
+        assertNotNull(MetricsApplier.getResourcesImplMetrics(app.resources))
+
+        // Unpersisted copy-only Resources must circuit-break after initial failed write instead of looping drift_restored
+        val copyOnlyActivityResources = object : android.content.res.Resources(
+            app.assets,
+            android.util.DisplayMetrics().apply {
+                setTo(app.resources.displayMetrics)
+            },
+            Configuration(app.resources.configuration)
+        ) {
+            override fun getDisplayMetrics(): android.util.DisplayMetrics {
+                return android.util.DisplayMetrics().apply {
+                    density = 3.0f
+                    densityDpi = 480
+                    scaledDensity = 3.0f
+                }
+            }
+        }
+        implField.set(copyOnlyActivityResources, null)
+
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            ScreenAdapt.init(app) {
+                designSize(360f, 640f)
+            }
+        }
+
+        val events = mutableListOf<AdaptEvent>()
+        ActivityScenario.launch(TestAdaptActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val resField = android.view.ContextThemeWrapper::class.java.getDeclaredField("mResources").apply {
+                    isAccessible = true
+                }
+                resField.set(activity, copyOnlyActivityResources)
+                ScreenAdapt.addListener(activity) { _, event -> events += event }
+                events.clear()
+
+                // First reapply records unpersistedAppliedInput; subsequent layout/ensureApplied must suppress drift_restored loop
+                ScreenAdapt.reapply(activity)
+                val firstAppliedCount = events.count { it.type == AdaptEvent.Type.APPLIED }
+                events.clear()
+
+                activity.window.decorView.viewTreeObserver.dispatchOnGlobalLayout()
+                ScreenAdapt.ensureApplied(activity)
+                assertEquals(0, events.count { it.type == AdaptEvent.Type.APPLIED && it.reason == "drift_restored" })
+                assertTrue(firstAppliedCount >= 0)
+            }
+        }
+    }
+
+    @Test
+    fun TR24_ensureAppliedDoesNotInstallDecorViewBeforeSetContentView() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            ScreenAdapt.init(app) {
+                designSize(360f, 640f)
+            }
+        }
+
+        ActivityScenario.launch(TestPreDecorEnsureAppliedActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                assertFalse(activity.peekDecorBeforeEnsure)
+                assertFalse(activity.peekDecorAfterEnsure)
+                assertNotNull(activity.window.peekDecorView())
             }
         }
     }

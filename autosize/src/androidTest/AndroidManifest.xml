@@ -30,5 +30,8 @@
         <activity
             android:name="cn.jingzhuan.adapt.autosize.TestNoAdaptFragmentHostActivity"
             android:exported="false" />
+        <activity
+            android:name="cn.jingzhuan.adapt.autosize.TestPreDecorEnsureAppliedActivity"
+            android:exported="false" />
     </application>
 </manifest>

@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.ComponentCallbacks
 import android.content.res.Configuration
 import android.os.Build
+import android.os.Handler
+import android.view.View
 import android.view.ViewTreeObserver
 import cn.jingzhuan.adapt.autosize.AdaptDirective
 import cn.jingzhuan.adapt.autosize.AdaptEvent
@@ -43,6 +45,7 @@ internal class ActivitySession(
     var resumedOnce: Boolean = false
     var resumeFallbackPending: Boolean = false
     var deferredFallbackScheduled: Boolean = false
+    var unpersistedAppliedInput: AdaptInput? = null
     var fragmentCallbacksRegistered: Boolean = false
     var activeFragmentOverrideRef: WeakReference<Any>? = null
 
@@ -61,6 +64,8 @@ internal class ActivitySession(
     private var globalLayoutListener: ViewTreeObserver.OnGlobalLayoutListener? = null
     private var attachedViewTreeObserver: WeakReference<ViewTreeObserver>? = null
     private var activityComponentCallbacks: ComponentCallbacks? = null
+    private var pendingDeferredFallbackRunnable: Runnable? = null
+    private var pendingDeferredFallbackAnchorView: WeakReference<View>? = null
 
     fun recordConfigSnapshot(config: Configuration) {
         hasConfigSnapshot = true
@@ -120,11 +125,39 @@ internal class ActivitySession(
         }
     }
 
-    fun dispose(activity: Activity?) {
+    fun trackDeferredFallback(runnable: Runnable, anchorView: View?) {
+        pendingDeferredFallbackRunnable = runnable
+        pendingDeferredFallbackAnchorView = anchorView?.let { WeakReference(it) }
+    }
+
+    fun cancelDeferredFallback(mainHandler: Handler) {
+        val runnable = pendingDeferredFallbackRunnable
+        pendingDeferredFallbackRunnable = null
+        val anchorView = pendingDeferredFallbackAnchorView?.get()
+        pendingDeferredFallbackAnchorView = null
+        deferredFallbackScheduled = false
+        if (runnable != null) {
+            anchorView?.removeCallbacks(runnable)
+            mainHandler.removeCallbacks(runnable)
+        }
+    }
+
+    fun dispose(activity: Activity?, mainHandler: Handler? = null) {
+        if (mainHandler != null) {
+            cancelDeferredFallback(mainHandler)
+        } else {
+            val runnable = pendingDeferredFallbackRunnable
+            pendingDeferredFallbackRunnable = null
+            if (runnable != null) {
+                pendingDeferredFallbackAnchorView?.get()?.removeCallbacks(runnable)
+            }
+            pendingDeferredFallbackAnchorView = null
+            deferredFallbackScheduled = false
+        }
         val listener = globalLayoutListener
         globalLayoutListener = null
         if (listener != null) {
-            val decorVto = activity?.window?.decorView?.viewTreeObserver
+            val decorVto = activity?.window?.peekDecorView()?.viewTreeObserver
             if (decorVto != null && decorVto.isAlive) {
                 decorVto.removeOnGlobalLayoutListener(listener)
             } else {
@@ -147,7 +180,7 @@ internal class ActivitySession(
         hasConfigSnapshot = false
         isDeferred = false
         resumeFallbackPending = false
-        deferredFallbackScheduled = false
+        unpersistedAppliedInput = null
         listeners.clear()
         lastAppliedInput = null
         lastAppliedResult = null

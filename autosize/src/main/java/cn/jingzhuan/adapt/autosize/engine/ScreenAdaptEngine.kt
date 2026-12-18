@@ -27,6 +27,7 @@ import cn.jingzhuan.adapt.autosize.core.AdaptStatus
 import cn.jingzhuan.adapt.autosize.core.CoreAdaptBasis
 import cn.jingzhuan.adapt.autosize.core.MetricsSnapshot
 import cn.jingzhuan.adapt.autosize.core.ResumeCoordinator
+import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.WeakHashMap
@@ -58,6 +59,8 @@ internal object ScreenAdaptEngine {
     private var resolvedDesignHeightDp: Float = DEFAULT_DESIGN_HEIGHT_DP
     @Volatile
     private var appNativeSnapshot: MetricsSnapshot? = null
+
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private var activityCallbacks: Application.ActivityLifecycleCallbacks? = null
     private var componentCallbacks: ComponentCallbacks? = null
@@ -107,6 +110,7 @@ internal object ScreenAdaptEngine {
                 synchronized(sessionLock) {
                     resumedActivities.remove(activity)
                 }
+                findSession(activity)?.cancelDeferredFallback(mainHandler)
             }
 
             override fun onActivityStopped(activity: Activity) = Unit
@@ -206,7 +210,8 @@ internal object ScreenAdaptEngine {
             } else {
                 val lastResult = session.lastAppliedResult
                 if (lastResult != null && lastResult.status == AdaptStatus.APPLIED) {
-                    needsReapply = !MetricsApplier.matchesTarget(res, lastResult)
+                    needsReapply = !MetricsApplier.matchesTarget(res, lastResult) &&
+                        session.unpersistedAppliedInput?.bitsEquals(session.lastAppliedInput) != true
                 } else {
                     needsReapply = true
                 }
@@ -346,7 +351,7 @@ internal object ScreenAdaptEngine {
             creatingSessions.clear()
             copy
         }
-        existingSessions.forEach { it.dispose(it.activityRef.get()) }
+        existingSessions.forEach { it.dispose(it.activityRef.get(), mainHandler) }
         initialized = false
         application = null
         config = AdaptConfig()
@@ -434,7 +439,7 @@ internal object ScreenAdaptEngine {
             resumedActivities.remove(activity)
             sessions.remove(activity)
         }
-        removed?.dispose(activity)
+        removed?.dispose(activity, mainHandler)
     }
 
     private fun resolveAndApply(
@@ -576,6 +581,7 @@ internal object ScreenAdaptEngine {
             session.isSkipped = false
             session.isDeferred = false
             session.resumeFallbackPending = false
+            session.cancelDeferredFallback(mainHandler)
             if (isExplicit) {
                 session.lastExplicitDirective = AdaptDirective.Native
             }
@@ -655,6 +661,7 @@ internal object ScreenAdaptEngine {
                 session.resumeFallbackPending = false
                 val app = application
                 if (MetricsApplier.matchesTarget(activity.resources, lastResult)) {
+                    session.unpersistedAppliedInput = null
                     val syncApp = canSyncApplication(activity, session)
                     if (syncApp && app != null && !MetricsApplier.matchesTarget(app.resources, lastResult)) {
                         MetricsApplier.applyResult(
@@ -671,12 +678,25 @@ internal object ScreenAdaptEngine {
                     )
                     return
                 }
+                if (session.unpersistedAppliedInput?.bitsEquals(input) == true) {
+                    session.recordConfigSnapshot(activity.resources.configuration)
+                    session.dispatchEvent(
+                        activity,
+                        AdaptEvent(AdaptEvent.Type.SKIPPED, lastResult.target?.density ?: 0f, "unpersisted_suppressed")
+                    )
+                    return
+                }
                 MetricsApplier.applyResult(
                     targetResources = activity.resources,
                     application = app,
                     syncApplication = canSyncApplication(activity, session),
                     result = lastResult
                 )
+                session.unpersistedAppliedInput = if (MetricsApplier.matchesTarget(activity.resources, lastResult)) {
+                    null
+                } else {
+                    input
+                }
                 session.recordConfigSnapshot(activity.resources.configuration)
                 session.dispatchEvent(
                     activity,
@@ -690,6 +710,7 @@ internal object ScreenAdaptEngine {
                 AdaptStatus.APPLIED -> {
                     session.isDeferred = false
                     session.resumeFallbackPending = false
+                    session.cancelDeferredFallback(mainHandler)
                     session.lastAppliedInput = input
                     session.lastAppliedResult = result
                     MetricsApplier.applyResult(
@@ -698,6 +719,11 @@ internal object ScreenAdaptEngine {
                         syncApplication = canSyncApplication(activity, session),
                         result = result
                     )
+                    session.unpersistedAppliedInput = if (MetricsApplier.matchesTarget(activity.resources, result)) {
+                        null
+                    } else {
+                        input
+                    }
                     session.recordConfigSnapshot(activity.resources.configuration)
                     val targetDensity = result.target?.density ?: 0f
                     AdaptLog.d(
@@ -770,12 +796,14 @@ internal object ScreenAdaptEngine {
             if (session.isDeferred) {
                 if (!AdaptCalculator.isOrientationConflicting(newBounds)) {
                     reapplySession(current, session, forceOnConflict = false)
-                } else if (session.resumeFallbackPending || isActivityResumed(current)) {
+                } else if (session.resumeFallbackPending) {
                     session.resumeFallbackPending = false
                     reapplySession(current, session, forceOnConflict = true)
+                } else {
+                    schedulePostResumeDeferredFallbackIfNeeded(current, session)
                 }
                 if (current.resources.displayMetrics.density.toRawBits() != beforeDensityBits) {
-                    current.window?.decorView?.requestLayout()
+                    current.window?.peekDecorView()?.requestLayout()
                 }
                 return@attachLayoutListener
             }
@@ -784,12 +812,13 @@ internal object ScreenAdaptEngine {
                 reapplySession(current, session, forceOnConflict = false)
                 schedulePostResumeDeferredFallbackIfNeeded(current, session)
                 if (current.resources.displayMetrics.density.toRawBits() != beforeDensityBits) {
-                    current.window?.decorView?.requestLayout()
+                    current.window?.peekDecorView()?.requestLayout()
                 }
             } else if (!session.isNativeMode && !session.isSkipped) {
                 val lastResult = session.lastAppliedResult
                 if (lastResult != null && lastResult.status == AdaptStatus.APPLIED &&
-                    !MetricsApplier.matchesTarget(current.resources, lastResult)
+                    !MetricsApplier.matchesTarget(current.resources, lastResult) &&
+                    session.unpersistedAppliedInput?.bitsEquals(session.lastAppliedInput) != true
                 ) {
                     reapplySession(current, session, forceOnConflict = false)
                     schedulePostResumeDeferredFallbackIfNeeded(current, session)
@@ -812,24 +841,29 @@ internal object ScreenAdaptEngine {
         }
         session.resumeFallbackPending = true
         session.deferredFallbackScheduled = true
+        val activityRef = WeakReference(activity)
+        val sessionRef = WeakReference(session)
         val runnable = Runnable {
-            session.deferredFallbackScheduled = false
-            if (activity.isFinishing || activity.isDestroyed) return@Runnable
-            if (findSession(activity) !== session || !isActivityResumed(activity)) return@Runnable
-            if (!session.isDeferred || !session.resumeFallbackPending) return@Runnable
-            session.resumeFallbackPending = false
-            val beforeDensityBits = activity.resources.displayMetrics.density.toRawBits()
-            refreshWindow(activity, session)
-            reapplySession(activity, session, forceOnConflict = true)
-            if (activity.resources.displayMetrics.density.toRawBits() != beforeDensityBits) {
-                activity.window?.decorView?.requestLayout()
+            val currentActivity = activityRef.get() ?: return@Runnable
+            val currentSession = sessionRef.get() ?: return@Runnable
+            currentSession.cancelDeferredFallback(mainHandler)
+            if (currentActivity.isFinishing || currentActivity.isDestroyed) return@Runnable
+            if (findSession(currentActivity) !== currentSession || !isActivityResumed(currentActivity)) return@Runnable
+            if (!currentSession.isDeferred || !currentSession.resumeFallbackPending) return@Runnable
+            currentSession.resumeFallbackPending = false
+            val beforeDensityBits = currentActivity.resources.displayMetrics.density.toRawBits()
+            refreshWindow(currentActivity, currentSession)
+            reapplySession(currentActivity, currentSession, forceOnConflict = true)
+            if (currentActivity.resources.displayMetrics.density.toRawBits() != beforeDensityBits) {
+                currentActivity.window?.peekDecorView()?.requestLayout()
             }
         }
-        val decorView = activity.window?.decorView
+        val decorView = activity.window?.peekDecorView()
+        session.trackDeferredFallback(runnable, decorView)
         if (decorView != null) {
             decorView.post(runnable)
         } else {
-            Handler(Looper.getMainLooper()).post(runnable)
+            mainHandler.post(runnable)
         }
     }
 

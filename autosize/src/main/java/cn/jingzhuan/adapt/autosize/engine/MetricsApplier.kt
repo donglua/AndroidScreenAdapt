@@ -187,13 +187,12 @@ internal object MetricsApplier {
         }
     }
 
-    private fun getResourcesImplMetrics(resources: Resources): DisplayMetrics? {
+    internal fun getResourcesImplMetrics(resources: Resources): DisplayMetrics? {
         if (!implMetricsChecked) {
-            implMetricsChecked = true
             try {
-                val implField = Resources::class.java.getDeclaredField("mResourcesImpl").apply {
+                val implField = resourcesImplField ?: Resources::class.java.getDeclaredField("mResourcesImpl").apply {
                     isAccessible = true
-                }
+                }.also { resourcesImplField = it }
                 val impl = implField.get(resources)
                 if (impl != null) {
                     val metricsField = generateSequence<Class<*>>(impl.javaClass) { it.superclass }
@@ -205,9 +204,15 @@ internal object MetricsApplier {
                             }
                         }
                         ?.apply { isAccessible = true }
-                    resourcesImplField = implField
                     implMetricsField = metricsField
+                    implMetricsChecked = true
                 }
+            } catch (e: NoSuchFieldException) {
+                implMetricsChecked = true
+                AdaptLog.w("Failed to reflect ResourcesImpl.mMetrics: ${e.message}")
+            } catch (e: SecurityException) {
+                implMetricsChecked = true
+                AdaptLog.w("Failed to reflect ResourcesImpl.mMetrics: ${e.message}")
             } catch (e: Exception) {
                 AdaptLog.w("Failed to reflect ResourcesImpl.mMetrics: ${e.message}")
             }
