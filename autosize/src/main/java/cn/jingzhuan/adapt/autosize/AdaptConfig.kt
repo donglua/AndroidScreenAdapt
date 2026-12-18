@@ -58,7 +58,9 @@ class AdaptConfig private constructor(
         private val customTargets = LinkedHashMap<Class<*>, AdaptDirective>()
 
         fun designSize(widthDp: Float, heightDp: Float) = apply {
-            require(widthDp > 0f && heightDp > 0f) { "designSize widthDp and heightDp must be > 0" }
+            require(widthDp.isFinite() && heightDp.isFinite() && widthDp > 0f && heightDp > 0f) {
+                "designSize widthDp and heightDp must be finite and > 0"
+            }
             this.designWidthDp = widthDp
             this.designHeightDp = heightDp
         }

@@ -97,7 +97,13 @@ object AdaptCalculator {
             availableHeightPx
         }
 
-        val targetDensityDpi = (targetDensity * DENSITY_DEFAULT).toInt()
+        // A finite-but-tiny design size can leave targetDensity finite yet so
+        // large that densityDpi overflows; reject instead of saturating toInt().
+        val targetDensityDpiFloat = targetDensity * DENSITY_DEFAULT
+        if (!targetDensityDpiFloat.isFinite() || targetDensityDpiFloat > Int.MAX_VALUE.toFloat()) {
+            return MetricsResult(status = AdaptStatus.INVALID, reason = "invalid_target_density_dpi")
+        }
+        val targetDensityDpi = targetDensityDpiFloat.toInt()
         val targetScreenWidthDp = (normalizedWidthPx / targetDensity).toInt()
         val targetScreenHeightDp = (normalizedHeightPx / targetDensity).toInt()
         if (targetDensityDpi <= 0) {

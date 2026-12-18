@@ -237,8 +237,11 @@ internal object ScreenAdaptEngine {
     fun resolveTargetMetrics(context: Context, directive: AdaptDirective?): TargetMetrics? {
         val app = application
         val activity = WindowBoundsResolver.findActivity(context)
+        // Query API: resolve the activity's current window instead of reusing
+        // session.cachedBounds, which can lag a resize/rotation that has not
+        // yet reached the layout/config callbacks refreshing the cache.
         val bounds = if (activity != null) {
-            findSession(activity)?.cachedBounds ?: WindowBoundsResolver.resolveCurrentWindow(activity).first
+            WindowBoundsResolver.resolveCurrentWindow(activity).first
         } else {
             WindowBoundsResolver.resolveForContext(context)
         }
@@ -1004,20 +1007,20 @@ internal object ScreenAdaptEngine {
     private fun resolveDesignSizes(app: Application, adaptConfig: AdaptConfig) {
         var width = adaptConfig.designWidthDp
         var height = adaptConfig.designHeightDp
-        if (width <= 0f || height <= 0f) {
+        if (!width.isFinite() || width <= 0f || !height.isFinite() || height <= 0f) {
             try {
                 val appInfo = app.packageManager.getApplicationInfo(app.packageName, PackageManager.GET_META_DATA)
                 val meta = appInfo.metaData
                 if (meta != null) {
-                    if (width <= 0f && meta.containsKey(KEY_DESIGN_WIDTH_IN_DP)) {
+                    if ((!width.isFinite() || width <= 0f) && meta.containsKey(KEY_DESIGN_WIDTH_IN_DP)) {
                         val wVal = meta.get(KEY_DESIGN_WIDTH_IN_DP)
-                        if (wVal is Number && wVal.toFloat() > 0f) {
+                        if (wVal is Number && wVal.toFloat().isFinite() && wVal.toFloat() > 0f) {
                             width = wVal.toFloat()
                         }
                     }
-                    if (height <= 0f && meta.containsKey(KEY_DESIGN_HEIGHT_IN_DP)) {
+                    if ((!height.isFinite() || height <= 0f) && meta.containsKey(KEY_DESIGN_HEIGHT_IN_DP)) {
                         val hVal = meta.get(KEY_DESIGN_HEIGHT_IN_DP)
-                        if (hVal is Number && hVal.toFloat() > 0f) {
+                        if (hVal is Number && hVal.toFloat().isFinite() && hVal.toFloat() > 0f) {
                             height = hVal.toFloat()
                         }
                     }
@@ -1026,7 +1029,7 @@ internal object ScreenAdaptEngine {
                 AdaptLog.w("Failed to read manifest meta-data: ${e.message}")
             }
         }
-        resolvedDesignWidthDp = if (width > 0f) width else DEFAULT_DESIGN_WIDTH_DP
-        resolvedDesignHeightDp = if (height > 0f) height else DEFAULT_DESIGN_HEIGHT_DP
+        resolvedDesignWidthDp = if (width.isFinite() && width > 0f) width else DEFAULT_DESIGN_WIDTH_DP
+        resolvedDesignHeightDp = if (height.isFinite() && height > 0f) height else DEFAULT_DESIGN_HEIGHT_DP
     }
 }

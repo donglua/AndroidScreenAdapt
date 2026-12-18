@@ -147,6 +147,8 @@ class AdaptCalculatorTest {
             AdaptInput(baseSpec(designWidthDp = -360f), validBounds, defaultNative),
             AdaptInput(baseSpec(designWidthDp = Float.NaN), validBounds, defaultNative),
             AdaptInput(baseSpec(designWidthDp = Float.POSITIVE_INFINITY), validBounds, defaultNative),
+            // Finite but so small that basePx / designSize overflows to Infinity.
+            AdaptInput(baseSpec(designWidthDp = 1e-35f), validBounds, defaultNative),
             AdaptInput(baseSpec(basis = CoreAdaptBasis.HEIGHT, designHeightDp = 0f), validBounds, defaultNative),
             AdaptInput(baseSpec(basis = CoreAdaptBasis.SHORT_SIDE, effectiveDesignSizeDp = -1f), validBounds, defaultNative),
             AdaptInput(baseSpec(privateFontScale = Float.NaN), validBounds, defaultNative),

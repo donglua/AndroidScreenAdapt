@@ -100,7 +100,10 @@ object ScreenMetrics {
             } catch (_: Exception) {
             }
         }
-        val res = context?.resources ?: Resources.getSystem()
+        // Framework dimen must be read with the native density: context.resources
+        // may already carry this library's adapted density, which would make the
+        // result drift on every re-adaptation. System Resources are never rewritten.
+        val res = Resources.getSystem()
         val id = res.getIdentifier("status_bar_height", "dimen", "android")
         return if (id > 0) {
             try {
