@@ -99,17 +99,20 @@ public final class cn.jingzhuan.adapt.autosize.AdaptDirective$Native extends cn.
 }
 
 public final class cn.jingzhuan.adapt.autosize.AdaptDirective$ShortSide extends cn.jingzhuan.adapt.autosize.AdaptDirective {
-  public cn.jingzhuan.adapt.autosize.AdaptDirective$ShortSide(float, boolean);
-  public cn.jingzhuan.adapt.autosize.AdaptDirective$ShortSide(float, boolean, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public cn.jingzhuan.adapt.autosize.AdaptDirective$ShortSide(float, boolean, float);
+  public cn.jingzhuan.adapt.autosize.AdaptDirective$ShortSide(float, boolean, float, int, kotlin.jvm.internal.DefaultConstructorMarker);
   public final float getEffectiveSizeDp();
   public final boolean getUseRealDisplay();
+  public final float getMaxDensityScale();
   public final float component1();
   public final boolean component2();
-  public final cn.jingzhuan.adapt.autosize.AdaptDirective$ShortSide copy(float, boolean);
-  public static cn.jingzhuan.adapt.autosize.AdaptDirective$ShortSide copy$default(cn.jingzhuan.adapt.autosize.AdaptDirective$ShortSide, float, boolean, int, java.lang.Object);
+  public final float component3();
+  public final cn.jingzhuan.adapt.autosize.AdaptDirective$ShortSide copy(float, boolean, float);
+  public static cn.jingzhuan.adapt.autosize.AdaptDirective$ShortSide copy$default(cn.jingzhuan.adapt.autosize.AdaptDirective$ShortSide, float, boolean, float, int, java.lang.Object);
   public java.lang.String toString();
   public int hashCode();
   public boolean equals(java.lang.Object);
+  public cn.jingzhuan.adapt.autosize.AdaptDirective$ShortSide(float, boolean);
   public cn.jingzhuan.adapt.autosize.AdaptDirective$ShortSide(float);
 }
 
@@ -188,6 +191,7 @@ public final class cn.jingzhuan.adapt.autosize.ScreenAdapt {
   public static cn.jingzhuan.adapt.autosize.TargetMetrics resolveTargetMetrics$default(android.content.Context, cn.jingzhuan.adapt.autosize.AdaptDirective, int, java.lang.Object);
   public static final cn.jingzhuan.adapt.autosize.WindowInfo getWindowInfo(android.app.Activity);
   public static final float getNativeDensity(android.content.Context);
+  public static final float capDesignSizeDp(int, float, float, float);
   public static final void addListener(android.app.Activity, cn.jingzhuan.adapt.autosize.AdaptEventListener);
   public static final void removeListener(android.app.Activity, cn.jingzhuan.adapt.autosize.AdaptEventListener);
   public static final void init(android.app.Application);

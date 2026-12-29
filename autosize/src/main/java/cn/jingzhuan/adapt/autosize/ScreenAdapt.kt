@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
+import cn.jingzhuan.adapt.autosize.core.AdaptCalculator
 import cn.jingzhuan.adapt.autosize.engine.ScreenAdaptEngine
 
 /**
@@ -100,6 +101,29 @@ object ScreenAdapt {
     @JvmStatic
     fun getNativeDensity(context: Context): Float {
         return ScreenAdaptEngine.getNativeDensity(context)
+    }
+
+    /**
+     * Computes a design size (in dp) at least [minDesignDp], enlarged as needed so that
+     * `basePx / result <= nativeDensity * maxDensityScale`.
+     *
+     * Helps prevent over-scaling on high-resolution low-density tablets or wide compatibility
+     * sub-windows when using a fixed baseline design size. Falls back to [minDesignDp] when any
+     * parameter is non-positive or non-finite.
+     */
+    @JvmStatic
+    fun capDesignSizeDp(
+        basePx: Int,
+        minDesignDp: Float,
+        nativeDensity: Float,
+        maxDensityScale: Float
+    ): Float {
+        return AdaptCalculator.capDesignSizeDp(
+            basePx = basePx,
+            minDesignDp = minDesignDp,
+            nativeDensity = nativeDensity,
+            maxDensityScale = maxDensityScale
+        )
     }
 
     @JvmStatic

@@ -18,7 +18,8 @@ sealed class AdaptDirective {
     data class Height(val sizeDp: Float) : AdaptDirective()
     data class ShortSide @JvmOverloads constructor(
         val effectiveSizeDp: Float,
-        val useRealDisplay: Boolean = true
+        val useRealDisplay: Boolean = true,
+        val maxDensityScale: Float = 0f
     ) : AdaptDirective()
 
     data object Native : AdaptDirective()

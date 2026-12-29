@@ -73,7 +73,15 @@ object AdaptCalculator {
             return MetricsResult(status = AdaptStatus.INVALID, reason = "invalid_base_px")
         }
 
-        val targetDensity = basePx / designSizeDp
+        val rawTargetDensity = basePx / designSizeDp
+        if (!isValidPositiveFloat(rawTargetDensity)) {
+            return MetricsResult(status = AdaptStatus.INVALID, reason = "invalid_target_density")
+        }
+        val targetDensity = if (spec.maxDensityScale > 0f) {
+            min(rawTargetDensity, native.density * spec.maxDensityScale)
+        } else {
+            rawTargetDensity
+        }
         if (!isValidPositiveFloat(targetDensity)) {
             return MetricsResult(status = AdaptStatus.INVALID, reason = "invalid_target_density")
         }
@@ -204,6 +212,32 @@ object AdaptCalculator {
         return shortConstrained || longConstrained
     }
 
+    /**
+     * Returns a design size (in dp) at least [minDesignDp], enlarged as needed so that
+     * `basePx / result <= nativeDensity * maxDensityScale`.
+     *
+     * Useful when adapting high-resolution low-density tablets or wide compatibility sub-windows
+     * where a fixed design width would otherwise scale density far above native.
+     * Falls back to [minDesignDp] when any parameter is non-positive or non-finite.
+     */
+    fun capDesignSizeDp(
+        basePx: Int,
+        minDesignDp: Float,
+        nativeDensity: Float,
+        maxDensityScale: Float
+    ): Float {
+        if (basePx <= 0 ||
+            !isValidPositiveFloat(minDesignDp) ||
+            !isValidPositiveFloat(nativeDensity) ||
+            !isValidPositiveFloat(maxDensityScale)
+        ) {
+            return minDesignDp
+        }
+        val maxDensity = nativeDensity * maxDensityScale
+        if (!isValidPositiveFloat(maxDensity)) return minDesignDp
+        return max(minDesignDp, basePx.toFloat() / maxDensity)
+    }
+
     private fun validateInputs(
         spec: AdaptSpec,
         bounds: WindowBounds,
@@ -217,6 +251,9 @@ object AdaptCalculator {
         }
         if (spec.privateFontScale.isNaN() || spec.privateFontScale.isInfinite() || spec.privateFontScale < 0f) {
             return "invalid_private_font_scale"
+        }
+        if (spec.maxDensityScale.isNaN() || spec.maxDensityScale.isInfinite() || spec.maxDensityScale < 0f) {
+            return "invalid_max_density_scale"
         }
         if (spec.privateFontScale <= 0f && !spec.excludeFontScale && !isValidPositiveFloat(native.scaledDensity)) {
             return "invalid_native_scaled_density"

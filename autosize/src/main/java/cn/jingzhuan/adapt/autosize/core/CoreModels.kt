@@ -55,7 +55,8 @@ data class AdaptSpec(
     val privateFontScale: Float = 0f,
     val useDeviceSize: Boolean = true,
     val manualStatusBarHeightPx: Int = 0,
-    val useRealDisplayShortSide: Boolean = true
+    val useRealDisplayShortSide: Boolean = true,
+    val maxDensityScale: Float = 0f
 )
 
 /**
@@ -75,6 +76,7 @@ data class AdaptInput(
             spec.designHeightDp.toRawBits() == other.spec.designHeightDp.toRawBits() &&
             spec.effectiveDesignSizeDp.toRawBits() == other.spec.effectiveDesignSizeDp.toRawBits() &&
             spec.privateFontScale.toRawBits() == other.spec.privateFontScale.toRawBits() &&
+            spec.maxDensityScale.toRawBits() == other.spec.maxDensityScale.toRawBits() &&
             nativeSnapshot.density.toRawBits() == other.nativeSnapshot.density.toRawBits() &&
             nativeSnapshot.scaledDensity.toRawBits() == other.nativeSnapshot.scaledDensity.toRawBits()
     }

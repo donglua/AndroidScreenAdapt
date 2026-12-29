@@ -990,7 +990,8 @@ internal object ScreenAdaptEngine {
                 privateFontScale = config.privateFontScale,
                 useDeviceSize = config.useDeviceSize,
                 manualStatusBarHeightPx = config.statusBarHeightPx,
-                useRealDisplayShortSide = directive.useRealDisplay
+                useRealDisplayShortSide = directive.useRealDisplay,
+                maxDensityScale = directive.maxDensityScale
             )
 
             AdaptDirective.Native,

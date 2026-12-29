@@ -32,7 +32,8 @@ class AdaptCalculatorTest {
         privateFontScale: Float = 0f,
         useDeviceSize: Boolean = true,
         manualStatusBarHeightPx: Int = 0,
-        useRealDisplayShortSide: Boolean = true
+        useRealDisplayShortSide: Boolean = true,
+        maxDensityScale: Float = 0f
     ) = AdaptSpec(
         basis = basis,
         designWidthDp = designWidthDp,
@@ -45,7 +46,8 @@ class AdaptCalculatorTest {
         privateFontScale = privateFontScale,
         useDeviceSize = useDeviceSize,
         manualStatusBarHeightPx = manualStatusBarHeightPx,
-        useRealDisplayShortSide = useRealDisplayShortSide
+        useRealDisplayShortSide = useRealDisplayShortSide,
+        maxDensityScale = maxDensityScale
     )
 
     @Test
@@ -153,6 +155,9 @@ class AdaptCalculatorTest {
             AdaptInput(baseSpec(basis = CoreAdaptBasis.SHORT_SIDE, effectiveDesignSizeDp = -1f), validBounds, defaultNative),
             AdaptInput(baseSpec(privateFontScale = Float.NaN), validBounds, defaultNative),
             AdaptInput(baseSpec(privateFontScale = -0.5f), validBounds, defaultNative),
+            AdaptInput(baseSpec(maxDensityScale = Float.NaN), validBounds, defaultNative),
+            AdaptInput(baseSpec(maxDensityScale = Float.POSITIVE_INFINITY), validBounds, defaultNative),
+            AdaptInput(baseSpec(maxDensityScale = -1.1f), validBounds, defaultNative),
             AdaptInput(baseSpec(), WindowBounds(widthPx = 0, heightPx = 2400), defaultNative),
             AdaptInput(baseSpec(), WindowBounds(widthPx = 1080, heightPx = -10), defaultNative),
             AdaptInput(baseSpec(), validBounds, defaultNative.copy(density = 0f)),
@@ -293,6 +298,8 @@ class AdaptCalculatorTest {
         assertTrue(base.bitsEquals(base.copy()))
         assertFalse(base.bitsEquals(null))
         assertFalse(base.bitsEquals(base.copy(spec = base.spec.copy(privateFontScale = -0.0f))))
+        assertFalse(base.bitsEquals(base.copy(spec = base.spec.copy(maxDensityScale = -0.0f))))
+        assertFalse(base.bitsEquals(base.copy(spec = base.spec.copy(maxDensityScale = 1.1f))))
         assertFalse(base.bitsEquals(base.copy(spec = base.spec.copy(designWidthDp = 360.0001f))))
         assertFalse(base.bitsEquals(base.copy(bounds = base.bounds.copy(heightPx = 2401))))
         assertFalse(base.bitsEquals(base.copy(nativeSnapshot = defaultNative.copy(scaledDensity = 3.3001f))))
@@ -381,5 +388,107 @@ class AdaptCalculatorTest {
         )
         assertEquals(AdaptStatus.APPLIED, matePadRes.status)
         assertEquals(1400f / 420f, matePadRes.target!!.density, 1e-6f)
+    }
+
+    @Test
+    fun `maxDensityScale caps high-res tablet and wide sub-window density without altering narrow windows`() {
+        val pad7Native = MetricsSnapshot(
+            density = 2.15625f,
+            densityDpi = 345,
+            scaledDensity = 2.15625f,
+            screenWidthDp = 1484,
+            screenHeightDp = 991
+        )
+        // High-res low-density tablet fullscreen (3200x2136 @ 345ppi): uncapped 2136/750=2.848, capped to 2.15625*1.1
+        val pad7Fullscreen = AdaptCalculator.calculate(
+            AdaptInput(
+                baseSpec(
+                    basis = CoreAdaptBasis.SHORT_SIDE,
+                    effectiveDesignSizeDp = 750f,
+                    useRealDisplayShortSide = true,
+                    maxDensityScale = 1.1f,
+                    supportScreenSizeDp = true
+                ),
+                WindowBounds(widthPx = 3200, heightPx = 2136, realWidthPx = 3200, realHeightPx = 2136),
+                pad7Native
+            )
+        )
+        assertEquals(AdaptStatus.APPLIED, pad7Fullscreen.status)
+        assertEquals(2.15625f * 1.1f, pad7Fullscreen.target!!.density, 1e-6f)
+
+        // Tablet centered compat sub-window (1400x2050 on 3200x2136): uncapped 1400/375=3.733, capped to 2.15625*1.1
+        val pad7Compat = AdaptCalculator.calculate(
+            AdaptInput(
+                baseSpec(
+                    basis = CoreAdaptBasis.SHORT_SIDE,
+                    effectiveDesignSizeDp = 375f,
+                    useRealDisplayShortSide = false,
+                    maxDensityScale = 1.1f,
+                    supportScreenSizeDp = true
+                ),
+                WindowBounds(widthPx = 1400, heightPx = 2050, realWidthPx = 3200, realHeightPx = 2136),
+                pad7Native
+            )
+        )
+        assertEquals(AdaptStatus.APPLIED, pad7Compat.status)
+        assertEquals(2.15625f * 1.1f, pad7Compat.target!!.density, 1e-6f)
+        assertTrue(pad7Compat.target!!.screenHeightDp > 800)
+
+        // Phone freeform window (1264x2063 @ 3.25): 1264/375=3.371 <= 3.25*1.1=3.575, stays exact 375dp
+        val phoneNative = MetricsSnapshot(density = 3.25f, densityDpi = 520, scaledDensity = 3.25f)
+        val phoneFreeform = AdaptCalculator.calculate(
+            AdaptInput(
+                baseSpec(
+                    basis = CoreAdaptBasis.SHORT_SIDE,
+                    effectiveDesignSizeDp = 375f,
+                    useRealDisplayShortSide = false,
+                    maxDensityScale = 1.1f
+                ),
+                WindowBounds(widthPx = 1264, heightPx = 2063, realWidthPx = 1264, realHeightPx = 2736, inMultiWindow = true),
+                phoneNative
+            )
+        )
+        assertEquals(AdaptStatus.APPLIED, phoneFreeform.status)
+        assertEquals(1264f / 375f, phoneFreeform.target!!.density, 1e-6f)
+
+        // Narrow tablet split column (800x1600 @ 2.0): 800/375=2.133 <= 2.0*1.1=2.2, stays exact 375dp
+        val tabletNative = MetricsSnapshot(density = 2.0f, densityDpi = 320, scaledDensity = 2.0f)
+        val narrowSplit = AdaptCalculator.calculate(
+            AdaptInput(
+                baseSpec(
+                    basis = CoreAdaptBasis.SHORT_SIDE,
+                    effectiveDesignSizeDp = 375f,
+                    useRealDisplayShortSide = false,
+                    maxDensityScale = 1.1f
+                ),
+                WindowBounds(widthPx = 800, heightPx = 1600, realWidthPx = 2560, realHeightPx = 1600, inMultiWindow = true),
+                tabletNative
+            )
+        )
+        assertEquals(AdaptStatus.APPLIED, narrowSplit.status)
+        assertEquals(800f / 375f, narrowSplit.target!!.density, 1e-6f)
+    }
+
+    @Test
+    fun `capDesignSizeDp enlarges design dp when exceeding native scale and falls back safely`() {
+        assertEquals(
+            2136f / (2.15625f * 1.1f),
+            AdaptCalculator.capDesignSizeDp(2136, 750f, 2.15625f, 1.1f),
+            1e-4f
+        )
+        assertEquals(
+            1400f / (2.25f * 1.1f),
+            AdaptCalculator.capDesignSizeDp(1400, 375f, 2.25f, 1.1f),
+            1e-4f
+        )
+        // Below cap keeps minDesignDp untouched
+        assertEquals(750f, AdaptCalculator.capDesignSizeDp(1600, 750f, 2.0f, 1.1f), 0f)
+        assertEquals(375f, AdaptCalculator.capDesignSizeDp(800, 375f, 2.0f, 1.1f), 0f)
+        // Non-positive or non-finite parameters fall back safely
+        assertEquals(375f, AdaptCalculator.capDesignSizeDp(0, 375f, 2.0f, 1.1f), 0f)
+        assertEquals(375f, AdaptCalculator.capDesignSizeDp(1400, 375f, 0f, 1.1f), 0f)
+        assertEquals(375f, AdaptCalculator.capDesignSizeDp(1400, 375f, 2.0f, 0f), 0f)
+        assertEquals(375f, AdaptCalculator.capDesignSizeDp(1400, 375f, Float.NaN, 1.1f), 0f)
+        assertEquals(375f, AdaptCalculator.capDesignSizeDp(1400, 375f, 2.0f, Float.POSITIVE_INFINITY), 0f)
     }
 }

@@ -39,6 +39,11 @@ public final class JavaConsumerSmoke implements NoAdapt {
         ScreenAdapt.apply(activity, new AdaptDirective.Width(360f));
         ScreenAdapt.apply(activity, new AdaptDirective.Height(640f));
         ScreenAdapt.apply(activity, new AdaptDirective.ShortSide(360f));
+        ScreenAdapt.apply(activity, new AdaptDirective.ShortSide(750f, true, 1.1f));
+        float cappedDp = ScreenAdapt.capDesignSizeDp(2136, 750f, 2.15625f, 1.1f);
+        if (cappedDp < 750f) {
+            throw new IllegalStateException("Expected capped design dp >= 750");
+        }
         ScreenAdapt.applyNative(activity);
         ScreenAdapt.reapply(activity);
         ScreenAdapt.ensureApplied(activity);

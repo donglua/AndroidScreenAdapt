@@ -4,6 +4,7 @@ import android.app.Activity
 import cn.jingzhuan.adapt.autosize.AdaptBasis
 import cn.jingzhuan.adapt.autosize.AdaptConfig
 import cn.jingzhuan.adapt.autosize.AdaptDirective
+import cn.jingzhuan.adapt.autosize.ScreenAdapt
 import cn.jingzhuan.adapt.autosize.adaptConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,5 +35,19 @@ class ConsumerContractTest {
         assertTrue(cfg.excludeFontScale)
         assertTrue(cfg.cancelTargets.contains(JavaConsumerSmoke::class.java))
         assertEquals(AdaptDirective.ShortSide(720f, true), cfg.customTargets[Activity::class.java])
+    }
+
+    @Test
+    fun `shortSide maxDensityScale and capDesignSizeDp helper are exposed in public contract`() {
+        val cappedDirective = AdaptDirective.ShortSide(
+            effectiveSizeDp = 750f,
+            useRealDisplay = true,
+            maxDensityScale = 1.1f
+        )
+        assertEquals(750f, cappedDirective.effectiveSizeDp, 0f)
+        assertTrue(cappedDirective.useRealDisplay)
+        assertEquals(1.1f, cappedDirective.maxDensityScale, 0f)
+        assertEquals(2136f / (2.15625f * 1.1f), ScreenAdapt.capDesignSizeDp(2136, 750f, 2.15625f, 1.1f), 1e-4f)
+        assertEquals(750f, ScreenAdapt.capDesignSizeDp(1600, 750f, 2.0f, 1.1f), 0f)
     }
 }

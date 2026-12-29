@@ -64,6 +64,10 @@ object ScreenAdapt {
     @JvmStatic
     fun getNativeDensity(context: Context): Float
 
+    /** Computes a design size (in dp) at least minDesignDp, enlarged as needed so basePx / result <= nativeDensity * maxDensityScale. */
+    @JvmStatic
+    fun capDesignSizeDp(basePx: Int, minDesignDp: Float, nativeDensity: Float, maxDensityScale: Float): Float
+
     @JvmStatic
     fun addListener(activity: Activity, listener: AdaptEventListener)
 
@@ -132,7 +136,8 @@ sealed class AdaptDirective {
     data class Height(val sizeDp: Float) : AdaptDirective()
     data class ShortSide @JvmOverloads constructor(
         val effectiveSizeDp: Float,
-        val useRealDisplay: Boolean = true
+        val useRealDisplay: Boolean = true,
+        val maxDensityScale: Float = 0f
     ) : AdaptDirective()
     data object Native : AdaptDirective()
     data object Skip : AdaptDirective()
@@ -149,7 +154,7 @@ Semantics and common use cases for each `AdaptDirective`:
 | :--- | :--- | :--- |
 | `AdaptDirective.Width(sizeDp)` | Computes `density = widthPx / sizeDp` using current available window width | Standard portrait pages, widened design specs on unfolded foldables (e.g., `720f`) or wide-bar phones |
 | `AdaptDirective.Height(sizeDp)` | Computes `density = heightPx / sizeDp` using current available window height | Full-height layout pages sensitive to vertical proportions |
-| `AdaptDirective.ShortSide(effectiveSizeDp, useRealDisplay = true)` | Scales by short side; uses physical display short side when `useRealDisplay = true` and fullscreen, **automatically falling back to current window short side in multi-window/split-screen or when either window short side or long side is `< 85%` of the physical display (e.g., OEM MagicWindow / freeform)** | Landscape pages (keeps visual scale consistent with portrait), large screens, MagicWindow, and split-screen compatibility |
+| `AdaptDirective.ShortSide(effectiveSizeDp, useRealDisplay = true, maxDensityScale = 0f)` | Scales by short side; uses physical display short side when `useRealDisplay = true` and fullscreen, **automatically falling back to current window short side in multi-window/split-screen or when either window short side or long side is `< 85%` of the physical display (e.g., OEM MagicWindow / freeform)**; when `maxDensityScale > 0f`, caps target density at `nativeDensity * maxDensityScale` to prevent over-scaling on high-resolution low-density tablets or wide compatibility sub-windows | Landscape pages (keeps visual scale consistent with portrait), large screens, MagicWindow, and split-screen compatibility |
 | `AdaptDirective.Native` | Restores the target `Activity`'s own native snapshot without writing to `Application` | Tablet/large-screen responsive pages, login/media/Compose pages that should not be scaled |
 | `AdaptDirective.Skip` | Skips this adaptation pass and keeps current `DisplayMetrics` untouched (**does not restore native density**; use `Native` to opt out) | Transitional pages or screens managed manually |
 

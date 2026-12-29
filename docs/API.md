@@ -64,6 +64,10 @@ object ScreenAdapt {
     @JvmStatic
     fun getNativeDensity(context: Context): Float
 
+    /** 计算不低于 minDesignDp 的设计尺寸，按需放大以保证 basePx / result <= nativeDensity * maxDensityScale */
+    @JvmStatic
+    fun capDesignSizeDp(basePx: Int, minDesignDp: Float, nativeDensity: Float, maxDensityScale: Float): Float
+
     @JvmStatic
     fun addListener(activity: Activity, listener: AdaptEventListener)
 
@@ -132,7 +136,8 @@ sealed class AdaptDirective {
     data class Height(val sizeDp: Float) : AdaptDirective()
     data class ShortSide @JvmOverloads constructor(
         val effectiveSizeDp: Float,
-        val useRealDisplay: Boolean = true
+        val useRealDisplay: Boolean = true,
+        val maxDensityScale: Float = 0f
     ) : AdaptDirective()
     data object Native : AdaptDirective()
     data object Skip : AdaptDirective()
@@ -149,7 +154,7 @@ fun interface AdaptStrategy { fun resolve(target: Any, activity: Activity): Adap
 | :--- | :--- | :--- |
 | `AdaptDirective.Width(sizeDp)` | 以当前窗口可用宽度为基准计算 `density = widthPx / sizeDp` | 常规竖屏页、折叠屏展开态扩宽设计稿（如 `720f`）、阔直板调宽设计稿 |
 | `AdaptDirective.Height(sizeDp)` | 以当前窗口可用高度为基准计算 `density = heightPx / sizeDp` | 强依赖纵向满屏比例的页面 |
-| `AdaptDirective.ShortSide(effectiveSizeDp, useRealDisplay = true)` | 以短边为基准计算密度；当 `useRealDisplay = true` 且处于全屏时取物理短边，**若处于分屏/多窗口，或窗口短边/长边任一小于物理对应边的 `85%`（如平行视界、自由小窗）时自动回退为当前窗口短边** | 横屏页（保持与竖屏一致的视觉尺度）、大屏、平行视界与分屏兼容 |
+| `AdaptDirective.ShortSide(effectiveSizeDp, useRealDisplay = true, maxDensityScale = 0f)` | 以短边为基准计算密度；当 `useRealDisplay = true` 且处于全屏时取物理短边，**若处于分屏/多窗口，或窗口短边/长边任一小于物理对应边的 `85%`（如平行视界、自由小窗）时自动回退为当前窗口短边**；当 `maxDensityScale > 0f` 时将目标密度封顶在 `nativeDensity * maxDensityScale`，避免高分低密平板或宽兼容窗过度放大 | 横屏页（保持与竖屏一致的视觉尺度）、大屏、平行视界与分屏兼容 |
 | `AdaptDirective.Native` | 恢复当前 `Activity` 自身原生快照，绝不写入 `Application` | 平板/大屏原生响应式页面、不需要缩放的登录/媒体/Compose 页面 |
 | `AdaptDirective.Skip` | 跳过本次适配，保持当前 `DisplayMetrics` 状态不变（**不会还原原生密度**，取消适配请使用 `Native`） | 特殊过渡页或由业务自行接管密度的场景 |
 
